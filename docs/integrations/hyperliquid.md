@@ -104,6 +104,10 @@ the replay the letter prevents. To reach mainnet through such an address, say so
 here because nothing about an address can tell an adapter which network is behind
 it. Everywhere else a member this engine does not know is refused by name.
 
+Use the sandbox execution client with the Hyperliquid data client for paper
+trading: `examples/configs/sandbox-hyperliquid-ema-cross.json` is that node,
+ready to run with `bytex --plugins ./plugins run --config`.
+
 ## Instruments
 
 `bx-market:v2/HYPERLIQUID/BTC-PERP`. The venue calls the asset `BTC` with no suffix at all;
