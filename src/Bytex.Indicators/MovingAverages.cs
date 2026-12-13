@@ -239,3 +239,94 @@ public sealed class VolumeWeightedAveragePrice : Indicator
         Value = 0m;
     }
 }
+
+/// <summary>
+/// Kaufman Adaptive Moving Average (KAMA). Adjusts its smoothing speed between
+/// <see cref="FastPeriod"/> and <see cref="SlowPeriod"/> using Kaufman's efficiency
+/// ratio over <see cref="MovingAverage.Period"/> steps.
+/// </summary>
+public sealed class KaufmanAdaptiveMovingAverage : MovingAverage
+{
+    public const int DefaultFastPeriod = 2;
+    public const int DefaultSlowPeriod = 30;
+    public const int DefaultLookback = 10;
+
+    private readonly decimal[] _prices;
+    private readonly decimal _fastAlpha;
+    private readonly decimal _slowAlpha;
+    private int _head;
+    private decimal _seedSum;
+
+    public KaufmanAdaptiveMovingAverage(
+        int period = DefaultLookback,
+        int fastPeriod = DefaultFastPeriod,
+        int slowPeriod = DefaultSlowPeriod,
+        PriceType priceType = PriceType.Last)
+        : base("KAMA", period, priceType)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(fastPeriod, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(slowPeriod, 1);
+
+        FastPeriod = fastPeriod;
+        SlowPeriod = slowPeriod;
+        _fastAlpha = 2m / (fastPeriod + 1);
+        _slowAlpha = 2m / (slowPeriod + 1);
+        _prices = new decimal[period + 1];
+    }
+
+    public int FastPeriod { get; }
+
+    public int SlowPeriod { get; }
+
+    public override void UpdateRaw(decimal price)
+    {
+        _prices[_head] = price;
+        _head = (_head + 1) % _prices.Length;
+
+        Count++;
+        HasInputs = true;
+
+        if (Count < Period)
+        {
+            _seedSum += price;
+            Value = 0m;
+            return;
+        }
+
+        if (Count == Period)
+        {
+            _seedSum += price;
+            Value = _seedSum / Period;
+            IsInitialized = true;
+            return;
+        }
+
+        // Ring buffer holds Period + 1 elements: _head points at the oldest sample p_0.
+        int oldestIndex = _head;
+        decimal oldest = _prices[oldestIndex];
+        decimal netChange = Math.Abs(price - oldest);
+
+        decimal volatility = 0m;
+        decimal prev = oldest;
+        for (int i = 1; i < _prices.Length; i++)
+        {
+            decimal current = _prices[(oldestIndex + i) % _prices.Length];
+            volatility += Math.Abs(current - prev);
+            prev = current;
+        }
+
+        decimal efficiency = volatility == 0m ? 0m : netChange / volatility;
+        decimal smoothingRoot = efficiency * (_fastAlpha - _slowAlpha) + _slowAlpha;
+        decimal smoothing = smoothingRoot * smoothingRoot;
+        Value += smoothing * (price - Value);
+    }
+
+    public override void Reset()
+    {
+        base.Reset();
+        Array.Clear(_prices);
+        _head = 0;
+        _seedSum = 0m;
+        Value = 0m;
+    }
+}
